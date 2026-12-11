@@ -1,17 +1,16 @@
-from PIL import Image, ImageChops, ImageStat
-import io
+from PIL import Image
 
 def analyze_image(uploaded_file):
-    image = Image.open(uploaded_file).convert("RGB")
 
-    width, height = image.size
-    file_size = uploaded_file.size
+    uploaded_file.seek(0)
+
+    image = Image.open(uploaded_file)
 
     result = {
-        "width": width,
-        "height": height,
-        "file_size": file_size,
-        "format": Image.open(uploaded_file).format
+        "width": image.width,
+        "height": image.height,
+        "format": image.format,
+        "file_size": uploaded_file.size
     }
 
     return result
