@@ -1,5 +1,5 @@
 import streamlit as st
-from PIL import Image
+from detector import analyze_image
 
 st.set_page_config(
     page_title="Image Morphing Detection",
@@ -8,27 +8,33 @@ st.set_page_config(
 
 st.title("🔍 Image Morphing Detection")
 
-st.write(
-    "Upload an image to analyze possible signs "
-    "of image manipulation."
-)
+st.write("Upload an image to examine its properties.")
 
 uploaded_file = st.file_uploader(
-    "Upload an image",
+    "Choose an image",
     type=["jpg", "jpeg", "png"]
 )
 
-if uploaded_file:
-    image = Image.open(uploaded_file)
+if uploaded_file is not None:
 
     st.image(
-        image,
+        uploaded_file,
         caption="Uploaded Image",
         use_container_width=True
     )
 
-    st.success("Image uploaded successfully!")
+    if st.button("Analyze Image"):
 
-    st.info(
-        "Image analysis will be added in the next stage."
-    )
+        result = analyze_image(uploaded_file)
+
+        st.subheader("Image Information")
+
+        st.write("Width:", result["width"])
+        st.write("Height:", result["height"])
+        st.write("Format:", result["format"])
+        st.write("File Size:", result["file_size"], "bytes")
+
+        st.info(
+            "Image information extracted successfully. "
+            "Morphing detection is not yet implemented."
+        )
