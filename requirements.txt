@@ -1,7 +1,4 @@
-streamlit
-pillow
-torch
-transformers
-safetensors
-
-
+1. streamlit
+2. Pillow
+3. numpy 
+4. opencv
