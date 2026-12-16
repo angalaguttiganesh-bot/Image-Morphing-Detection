@@ -1,4 +1,4 @@
-1. streamlit
-2. Pillow
-3. numpy 
-4. opencv
+streamlit
+Pillow
+numpy 
+opencv
