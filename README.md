@@ -1,2 +1,2 @@
-# Image-Morphing-Detection
+# morpho shield ai
 A mini project to detect manipulated and morphed images.
