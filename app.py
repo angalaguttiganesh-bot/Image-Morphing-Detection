@@ -12,6 +12,7 @@ st.set_page_config(
 
 MODEL_ID = "hamzenium/ViT-Deepfake-Classifier"
 
+
 @st.cache_resource
 def load_detector():
     processor = AutoImageProcessor.from_pretrained(MODEL_ID)
@@ -19,8 +20,14 @@ def load_detector():
     model.eval()
     return processor, model
 
+
 st.title("🔍 AI Image Detection System")
-st.write("Check whether an image is likely real or AI-generated.")
+
+st.write(
+    "Upload an image to check whether it is likely "
+    "real or AI-generated."
+)
+
 st.divider()
 
 uploaded_file = st.file_uploader(
@@ -29,6 +36,7 @@ uploaded_file = st.file_uploader(
 )
 
 if uploaded_file is not None:
+
     try:
         image = Image.open(uploaded_file).convert("RGB")
 
@@ -41,7 +49,8 @@ if uploaded_file is not None:
 
         if st.button("Analyze Image", type="primary"):
 
-            with st.spinner("Loading detector and analyzing image..."):
+            with st.spinner("Analyzing image..."):
+
                 processor, model = load_detector()
 
                 inputs = processor(
@@ -55,26 +64,27 @@ if uploaded_file is not None:
                         outputs.logits, dim=-1
                     )[0]
 
-                class_id = int(torch.argmax(probabilities).item())
-                confidence = float(probabilities[class_id].item())
+                class_id = int(torch.argmax(probabilities))
+                confidence = float(probabilities[class_id])
 
-                # Read the actual label from the model
                 raw_label = model.config.id2label.get(
                     class_id,
-                    model.config.id2label.get(str(class_id), "unknown")
+                    model.config.id2label.get(
+                        str(class_id), "unknown"
+                    )
                 )
 
                 label = str(raw_label).lower()
 
                 st.subheader("Detection Result")
 
-                if "real" in label:
-                    st.success("📷 LIKELY REAL IMAGE")
-
-                elif any(word in label for word in [
+                if any(word in label for word in [
                     "fake", "artificial", "deepfake", "generated"
                 ]):
-                    st.error("🤖 LIKELY AI-GENERATED / MANIPULATED IMAGE")
+                    st.error("🤖 LIKELY AI-GENERATED IMAGE")
+
+                elif "real" in label or "human" in label:
+                    st.success("📷 LIKELY REAL IMAGE")
 
                 else:
                     st.warning("Unknown model category")
@@ -82,20 +92,20 @@ if uploaded_file is not None:
                 st.write("Model label:", raw_label)
 
                 st.metric(
-                    "Model confidence",
+                    "Confidence",
                     f"{confidence * 100:.2f}%"
                 )
 
                 st.progress(confidence)
 
                 st.caption(
-                    "Experimental result. A high confidence score "
-                    "does not prove that an image is authentic or fake."
+                    "Experimental prediction. Results are not guaranteed."
                 )
 
     except Exception as error:
-        st.error("Could not analyze the image.")
+        st.error("Unable to analyze the image.")
         st.code(str(error))
+
 
 st.divider()
 
@@ -103,14 +113,16 @@ st.subheader("About This Project")
 
 st.write("""
 This project uses a Vision Transformer (ViT) model
-to analyze images and identify real or manipulated content.
+to classify images as real or manipulated.
+
+It is designed as an educational AI image detection system.
 """)
 
-st.warning(
-    "The model was trained on a particular dataset.
-    It may not recognize every modern AI image generator.
-    Results are not guaranteed."
-)
+st.warning("""
+This detector can make incorrect predictions.
+Its results should not be treated as proof of authenticity.
+""")
 
 st.caption("Developed by Ganesh | 2nd Year CSE")
 
+        
