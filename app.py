@@ -2,7 +2,10 @@
 import streamlit as st
 import torch
 from PIL import Image
-from transformers import AutoImageProcessor, AutoModelForImageClassification
+from transformers import (
+    AutoImageProcessor,
+    AutoModelForImageClassification
+)
 
 st.set_page_config(
     page_title="AI Image Detection System",
@@ -10,8 +13,7 @@ st.set_page_config(
     layout="wide"
 )
 
-MODEL_ID = "hamzenium/ViT-Deepfake-Classifier"
-
+MODEL_ID = "bendavidsteel/openfake-swinv2-base"
 
 @st.cache_resource
 def load_detector():
@@ -20,18 +22,17 @@ def load_detector():
     model.eval()
     return processor, model
 
-
 st.title("🔍 AI Image Detection System")
 
 st.write(
-    "Upload an image to check whether it is likely "
-    "real or AI-generated."
+    "Upload an image to identify whether it is "
+    "likely real or AI-generated."
 )
 
 st.divider()
 
 uploaded_file = st.file_uploader(
-    "Upload an image",
+    "Upload Image",
     type=["jpg", "jpeg", "png", "webp"]
 )
 
@@ -60,69 +61,65 @@ if uploaded_file is not None:
 
                 with torch.inference_mode():
                     outputs = model(**inputs)
+
+                    # Model's documented temperature scaling
                     probabilities = torch.softmax(
-                        outputs.logits, dim=-1
+                        outputs.logits / 2.0,
+                        dim=-1
                     )[0]
 
-                class_id = int(torch.argmax(probabilities))
-                confidence = float(probabilities[class_id])
+                # Model labels: 0 = real, 1 = fake
+                real_score = float(probabilities[0])
+                ai_score = float(probabilities[1])
 
-                raw_label = model.config.id2label.get(
-                    class_id,
-                    model.config.id2label.get(
-                        str(class_id), "unknown"
-                    )
-                )
-
-                label = str(raw_label).lower()
-
+                st.divider()
                 st.subheader("Detection Result")
 
-                if any(word in label for word in [
-                    "fake", "artificial", "deepfake", "generated"
-                ]):
+                if ai_score >= 0.5:
                     st.error("🤖 LIKELY AI-GENERATED IMAGE")
-
-                elif "real" in label or "human" in label:
+                else:
                     st.success("📷 LIKELY REAL IMAGE")
 
-                else:
-                    st.warning("Unknown model category")
+                col1, col2 = st.columns(2)
 
-                st.write("Model label:", raw_label)
-
-                st.metric(
-                    "Confidence",
-                    f"{confidence * 100:.2f}%"
+                col1.metric(
+                    "AI-generated score",
+                    f"{ai_score * 100:.2f}%"
                 )
 
-                st.progress(confidence)
+                col2.metric(
+                    "Real image score",
+                    f"{real_score * 100:.2f}%"
+                )
 
                 st.caption(
-                    "Experimental prediction. Results are not guaranteed."
+                    "Scores are model predictions, not proof "
+                    "of authenticity. Incorrect predictions are possible."
                 )
 
     except Exception as error:
-        st.error("Unable to analyze the image.")
+        st.error("Image analysis failed.")
         st.code(str(error))
-
 
 st.divider()
 
 st.subheader("About This Project")
 
 st.write("""
-This project uses a Vision Transformer (ViT) model
-to classify images as real or manipulated.
+The AI Image Detection System uses a Swin Transformer
+model to classify images as real or AI-generated.
 
-It is designed as an educational AI image detection system.
+Users can upload images and view the model's prediction
+and confidence scores.
 """)
 
-st.warning("""
-This detector can make incorrect predictions.
-Its results should not be treated as proof of authenticity.
-""")
+st.warning(
+    "This is an experimental educational project. "
+    "It may misclassify images, especially images from "
+    "unfamiliar AI generators or heavily edited images."
+)
 
 st.caption("Developed by Ganesh | 2nd Year CSE")
+
 
         
