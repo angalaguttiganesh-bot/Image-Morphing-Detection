@@ -1,6 +1,9 @@
+
 streamlit
-pillow
-transformers
 torch
+transformers
+Pillow
+safetensors
+
 
 
