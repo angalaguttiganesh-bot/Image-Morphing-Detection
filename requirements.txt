@@ -1,5 +1,7 @@
+
 streamlit
-numpy
-Pillow
 torch
-transformers>=4.46.2
+transformers
+Pillow
+safetensors
+
