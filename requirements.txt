@@ -1,7 +1,5 @@
-
 streamlit
 numpy
-pillow
-opencv-python-headless
-transformers
+Pillow
 torch
+transformers>=4.46.2
