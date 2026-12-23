@@ -1,111 +1,67 @@
 
 import streamlit as st
-import torch
-from PIL import Image, ImageChops, ImageEnhance
-from transformers import AutoImageProcessor, AutoModelForImageClassification
-import io
+from PIL import Image
+from transformers import pipeline
 
 st.set_page_config(
     page_title="AI Image Detection",
-    page_icon="🔍",
-    layout="centered"
+    page_icon="🔍"
 )
 
-st.title("🔍 AI Image Authenticity Detector")
-st.write("Upload an image to check whether it may be AI-generated or human-created.")
+st.title("🔍 AI Image Detection System")
+st.write("Upload an image to check whether it is AI-generated or human-created.")
 
-MODEL_ID = "bendavidsteel/openfake-swinv2-base"
+MODEL_NAME = "dima806/ai_vs_human_generated_image_detection"
 
 @st.cache_resource
 def load_model():
-    processor = AutoImageProcessor.from_pretrained(MODEL_ID)
-    model = AutoModelForImageClassification.from_pretrained(MODEL_ID)
-    model.eval()
-    return processor, model
-
-def perform_ela(original_image):
-    buffer = io.BytesIO()
-    original_image.save(buffer, format="JPEG", quality=90)
-    buffer.seek(0)
-
-    compressed = Image.open(buffer).convert("RGB")
-    difference = ImageChops.difference(
-        original_image.convert("RGB"), compressed
+    return pipeline(
+        "image-classification",
+        model=MODEL_NAME,
+        device=-1
     )
-    return ImageEnhance.Brightness(difference).enhance(10)
 
 uploaded_file = st.file_uploader(
-    "Choose an image",
+    "Upload an image",
     type=["jpg", "jpeg", "png", "webp"]
 )
 
-if uploaded_file:
+if uploaded_file is not None:
     image = Image.open(uploaded_file).convert("RGB")
 
-    st.subheader("Uploaded Image")
-    st.image(image, use_container_width=True)
-
-    st.subheader("Image Information")
-    st.write("Width:", image.width)
-    st.write("Height:", image.height)
-    st.write("Format:", uploaded_file.type)
-
-    st.divider()
-
-    # ELA is separate from the classifier
-    st.subheader("🧪 Error Level Analysis (ELA)")
-    ela_image = perform_ela(image.copy())
-    st.image(ela_image, caption="ELA result", use_container_width=True)
-    st.caption(
-        "ELA highlights differences after JPEG recompression. "
-        "It cannot prove whether an image is AI-generated."
-    )
-
-    st.divider()
-
-    st.subheader("🤖 AI Image Classification")
+    st.image(image, caption="Uploaded Image", use_container_width=True)
 
     if st.button("Analyze Image"):
-        with st.spinner("Analyzing image..."):
-            try:
-                processor, model = load_model()
+        try:
+            with st.spinner("Analyzing image..."):
+                detector = load_model()
+                predictions = detector(image)
 
-                inputs = processor(images=image, return_tensors="pt")
+                ai_score = 0
+                human_score = 0
 
-                with torch.no_grad():
-                    outputs = model(**inputs)
+                for result in predictions:
+                    label = result["label"].lower()
+                    score = result["score"]
 
-                probabilities = torch.softmax(
-                    outputs.logits, dim=-1
-                )[0]
+                    if "ai" in label or "generated" in label:
+                        ai_score += score
 
-                labels = model.config.id2label
+                    elif "human" in label:
+                        human_score += score
 
-                st.write("Model scores:")
-                for index, score in enumerate(probabilities):
-                    label = labels.get(index, str(index))
-                    st.write(f"{label}: {score.item() * 100:.2f}%")
+                st.subheader("Detection Result")
 
-                best_index = int(torch.argmax(probabilities))
-                best_label = labels.get(
-                    best_index, str(best_index)
-                ).lower()
+                st.write(f"AI score: {ai_score * 100:.2f}%")
+                st.write(f"Human score: {human_score * 100:.2f}%")
 
-                if "real" in best_label or "human" in best_label:
-                    st.success("Prediction: HUMAN-CREATED / REAL")
-                elif any(word in best_label for word in
-                         ["fake", "ai", "artificial", "synthetic"]):
-                    st.warning("Prediction: AI-GENERATED / FAKE")
+                if ai_score >= human_score:
+                    st.error("AI-GENERATED IMAGE")
                 else:
-                    st.error(
-                        "The model returned an unknown label: "
-                        + best_label
-                    )
+                    st.success("HUMAN-CREATED IMAGE")
 
-                st.caption(
-                    "This is a model prediction, not a guaranteed result."
-                )
+        except Exception as e:
+            st.error(f"Error: {e}")
 
-            except Exception as error:
-                st.error(f"Error: {error}")
 
+    
