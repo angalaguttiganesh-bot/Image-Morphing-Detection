@@ -11,8 +11,10 @@ st.set_page_config(
     layout="wide"
 )
 
-# Load AI detection model
-model="aaronkantrowitz/ai-human-generated-image-detection",
+# AI detection model
+MODEL_NAME = "dima806/ai_vs_human_generated_image_detection"
+
+# Load model
 @st.cache_resource
 def load_model():
     return pipeline(
@@ -25,13 +27,13 @@ def load_model():
 st.title("🔍 Image Morphing & AI Detection System")
 
 st.write(
-    "Upload an image to analyze whether it is likely "
-    "human-created or AI-generated."
+    "Upload an image to check whether it is likely "
+    "a real photograph or an AI-generated image."
 )
 
 st.divider()
 
-# Image upload
+# Upload image
 uploaded_file = st.file_uploader(
     "Upload your image",
     type=["jpg", "jpeg", "png"]
@@ -55,7 +57,7 @@ if uploaded_file is not None:
 
     st.divider()
 
-    # ELA analysis
+    # Error Level Analysis
     st.subheader("Error Level Analysis (ELA)")
 
     buffer = io.BytesIO()
@@ -80,13 +82,13 @@ if uploaded_file is not None:
     )
 
     st.info(
-        "ELA highlights differences in compression. "
+        "ELA highlights compression differences. "
         "It cannot independently prove an image is fake."
     )
 
     st.divider()
 
-    # AI image detection
+    # AI Image Detection
     st.subheader("AI Image Detection")
 
     if st.button("Analyze Image", type="primary"):
@@ -97,70 +99,71 @@ if uploaded_file is not None:
                 detector = load_model()
                 predictions = detector(image)
 
-                best = max(
-                    predictions,
-                    key=lambda item: item["score"]
-                )
+                # Find AI and human scores
+                ai_score = 0.0
+                human_score = 0.0
 
-                label = best["label"].lower()
-                score = best["score"]
+                for prediction in predictions:
+                    label = prediction["label"].lower()
+                    score = float(prediction["score"])
+
+                    if "ai" in label or "generated" in label:
+                        ai_score = score
+
+                    elif "human" in label:
+                        human_score = score
 
                 st.subheader("Detection Result")
 
-                if "ai" in label or "generated" in label:
+                if ai_score >= human_score:
                     st.error("🤖 LIKELY AI-GENERATED IMAGE")
-
-                elif "human" in label or "real" in label:
-                    st.success("📷 LIKELY HUMAN-CREATED IMAGE")
+                    result = "AI-generated"
 
                 else:
-                    st.warning(
-                        "The model returned an unknown category."
-                    )
+                    st.success("📷 LIKELY HUMAN-CREATED IMAGE")
+                    result = "Human-created"
 
-                st.write("Model prediction:", best["label"])
+                st.write("Prediction:", result)
 
                 st.metric(
-                    "Model confidence score",
-                    f"{score * 100:.2f}%"
+                    "AI-generated score",
+                    f"{ai_score * 100:.2f}%"
                 )
 
-                st.progress(float(score))
+                st.metric(
+                    "Human-created score",
+                    f"{human_score * 100:.2f}%"
+                )
 
                 st.caption(
-                    "This score is the model's confidence, "
-                    "not a guarantee of correctness."
+                    "These are model scores, not guaranteed accuracy. "
+                    "Edited or unfamiliar images may be misclassified."
                 )
 
         except Exception as error:
-            st.error(
-                "Model could not analyze the image. "
-                "Please try again later."
-            )
-            st.caption(str(error))
+            st.error("Unable to analyze this image.")
+            st.write(str(error))
 
 st.divider()
 
+# About project
 st.subheader("About This Project")
 
 st.write("""
-This project uses image analysis and a pretrained
-Vision Transformer (ViT) classification model.
+This project uses a pretrained Vision Transformer (ViT)
+model to classify images as human-created or AI-generated.
 
-It provides an experimental prediction of whether
-an image is human-created or AI-generated.
+It also provides Error Level Analysis (ELA) for
+additional image inspection.
 """)
 
 st.warning(
-    "This is an experimental detector. It can produce "
-    "false predictions, especially for edited, compressed "
-    "or unfamiliar images. It does not currently provide "
-    "a trained face-morphing classification result."
+    "This is an experimental detection system. "
+    "It can make incorrect predictions and should not "
+    "be treated as proof of image authenticity."
 )
 
 st.caption("Developed by Ganesh | 2nd Year CSE")
 
 
-
-
-              
+    
