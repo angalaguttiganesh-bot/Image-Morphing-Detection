@@ -6,15 +6,15 @@ from transformers import pipeline
 
 # Page configuration
 st.set_page_config(
-    page_title="Image Authenticity Detection",
+    page_title="AI Image Detection System",
     page_icon="🔍",
     layout="wide"
 )
 
-# AI detection model
-MODEL_NAME = "dima806/ai_vs_human_generated_image_detection"
+# Model name
+MODEL_NAME = "Smogy/SMOGY-Ai-images-detector"
 
-# Load model
+# Load model only once
 @st.cache_resource
 def load_model():
     return pipeline(
@@ -27,8 +27,8 @@ def load_model():
 st.title("🔍 Image Morphing & AI Detection System")
 
 st.write(
-    "Upload an image to check whether it is likely "
-    "a real photograph or an AI-generated image."
+    "Upload an image to check whether it is "
+    "AI-generated or human-created."
 )
 
 st.divider()
@@ -36,78 +36,78 @@ st.divider()
 # Upload image
 uploaded_file = st.file_uploader(
     "Upload your image",
-    type=["jpg", "jpeg", "png"]
+    type=["jpg", "jpeg", "png", "webp"]
 )
 
 if uploaded_file is not None:
 
-    image = Image.open(uploaded_file).convert("RGB")
+    try:
+        image = Image.open(uploaded_file).convert("RGB")
 
-    st.subheader("Uploaded Image")
-    st.image(image, use_container_width=True)
+        st.subheader("Uploaded Image")
+        st.image(image, use_container_width=True)
 
-    # Image information
-    st.subheader("Image Information")
+        # Image information
+        st.subheader("Image Information")
 
-    col1, col2, col3 = st.columns(3)
+        col1, col2, col3 = st.columns(3)
 
-    col1.metric("Width", image.width)
-    col2.metric("Height", image.height)
-    col3.metric("Format", "RGB")
+        col1.metric("Width", image.width)
+        col2.metric("Height", image.height)
+        col3.metric("Format", "RGB")
 
-    st.divider()
+        st.divider()
 
-    # Error Level Analysis
-    st.subheader("Error Level Analysis (ELA)")
+        # ELA Analysis
+        st.subheader("Error Level Analysis")
 
-    buffer = io.BytesIO()
-    image.save(buffer, format="JPEG", quality=90)
-    buffer.seek(0)
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=90)
+        buffer.seek(0)
 
-    compressed = Image.open(buffer).convert("RGB")
+        compressed = Image.open(buffer).convert("RGB")
 
-    difference = ImageChops.difference(
-        image,
-        compressed
-    )
+        difference = ImageChops.difference(
+            image,
+            compressed
+        )
 
-    ela_image = ImageEnhance.Brightness(
-        difference
-    ).enhance(10)
+        ela_image = ImageEnhance.Brightness(
+            difference
+        ).enhance(10)
 
-    st.image(
-        ela_image,
-        caption="ELA Analysis",
-        use_container_width=True
-    )
+        st.image(
+            ela_image,
+            caption="ELA Analysis",
+            use_container_width=True
+        )
 
-    st.info(
-        "ELA highlights compression differences. "
-        "It cannot independently prove an image is fake."
-    )
+        st.info(
+            "ELA shows compression differences. "
+            "It cannot independently prove an image is fake."
+        )
 
-    st.divider()
+        st.divider()
 
-    # AI Image Detection
-    st.subheader("AI Image Detection")
+        # AI detection
+        st.subheader("AI Image Detection")
 
-    if st.button("Analyze Image", type="primary"):
+        if st.button("Analyze Image", type="primary"):
 
-        try:
             with st.spinner("Analyzing image..."):
 
                 detector = load_model()
                 predictions = detector(image)
 
-                # Find AI and human scores
                 ai_score = 0.0
                 human_score = 0.0
 
-                for prediction in predictions:
-                    label = prediction["label"].lower()
-                    score = float(prediction["score"])
+                for item in predictions:
 
-                    if "ai" in label or "generated" in label:
+                    label = item["label"].lower()
+                    score = float(item["score"])
+
+                    if "artificial" in label or "ai" in label:
                         ai_score = score
 
                     elif "human" in label:
@@ -115,34 +115,49 @@ if uploaded_file is not None:
 
                 st.subheader("Detection Result")
 
-                if ai_score >= human_score:
+                if ai_score == 0 and human_score == 0:
+
+                    st.warning(
+                        "The model returned an unknown label."
+                    )
+
+                elif ai_score >= human_score:
+
                     st.error("🤖 LIKELY AI-GENERATED IMAGE")
-                    result = "AI-generated"
+
+                    st.metric(
+                        "AI-generated score",
+                        f"{ai_score * 100:.2f}%"
+                    )
+
+                    st.metric(
+                        "Human-created score",
+                        f"{human_score * 100:.2f}%"
+                    )
 
                 else:
+
                     st.success("📷 LIKELY HUMAN-CREATED IMAGE")
-                    result = "Human-created"
 
-                st.write("Prediction:", result)
+                    st.metric(
+                        "AI-generated score",
+                        f"{ai_score * 100:.2f}%"
+                    )
 
-                st.metric(
-                    "AI-generated score",
-                    f"{ai_score * 100:.2f}%"
-                )
-
-                st.metric(
-                    "Human-created score",
-                    f"{human_score * 100:.2f}%"
-                )
+                    st.metric(
+                        "Human-created score",
+                        f"{human_score * 100:.2f}%"
+                    )
 
                 st.caption(
-                    "These are model scores, not guaranteed accuracy. "
-                    "Edited or unfamiliar images may be misclassified."
+                    "Predictions are experimental and "
+                    "are not guaranteed to be correct."
                 )
 
-        except Exception as error:
-            st.error("Unable to analyze this image.")
-            st.write(str(error))
+    except Exception as error:
+
+        st.error("Unable to analyze this image.")
+        st.write(str(error))
 
 st.divider()
 
@@ -150,20 +165,18 @@ st.divider()
 st.subheader("About This Project")
 
 st.write("""
-This project uses a pretrained Vision Transformer (ViT)
-model to classify images as human-created or AI-generated.
+This project uses a pretrained Swin Transformer
+model to classify images as AI-generated or
+human-created.
 
-It also provides Error Level Analysis (ELA) for
-additional image inspection.
+It also provides Error Level Analysis (ELA)
+for additional image inspection.
 """)
 
 st.warning(
-    "This is an experimental detection system. "
-    "It can make incorrect predictions and should not "
-    "be treated as proof of image authenticity."
+    "This detector may produce incorrect results. "
+    "It should not be treated as proof of authenticity."
 )
 
 st.caption("Developed by Ganesh | 2nd Year CSE")
 
-
-    
