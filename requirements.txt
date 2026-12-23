@@ -1,4 +1,7 @@
+
 streamlit
-numpy 
+numpy
 pillow
 opencv-python-headless
+transformers
+torch
