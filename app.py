@@ -12,8 +12,7 @@ st.set_page_config(
 )
 
 # Load AI detection model
-MODEL_NAME = "capcheck/ai-human-generated-image-detection"
-
+model="aaronkantrowitz/ai-human-generated-image-detection",
 @st.cache_resource
 def load_model():
     return pipeline(
