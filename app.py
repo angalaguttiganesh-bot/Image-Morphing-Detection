@@ -1,67 +1,122 @@
 
 import streamlit as st
+import torch
 from PIL import Image
-from transformers import pipeline
-
-st.set_page_config(
-    page_title="AI Image Detection",
-    page_icon="🔍"
+from transformers import (
+    AutoImageProcessor,
+    AutoModelForImageClassification
 )
 
-st.title("🔍 AI Image Detection System")
-st.write("Upload an image to check whether it is AI-generated or human-created.")
+st.set_page_config(
+    page_title="AI Image Detection System",
+    page_icon="🔍",
+    layout="wide"
+)
 
-MODEL_NAME = "dima806/ai_vs_human_generated_image_detection"
+MODEL_ID = "bendavidsteel/openfake-swinv2-base"
 
 @st.cache_resource
-def load_model():
-    return pipeline(
-        "image-classification",
-        model=MODEL_NAME,
-        device=-1
-    )
+def load_detector():
+    processor = AutoImageProcessor.from_pretrained(MODEL_ID)
+    model = AutoModelForImageClassification.from_pretrained(MODEL_ID)
+    model.eval()
+    return processor, model
+
+st.title("🔍 AI Image Detection System")
+
+st.write(
+    "Upload an image to identify whether it is "
+    "likely real or AI-generated."
+)
+
+st.divider()
 
 uploaded_file = st.file_uploader(
-    "Upload an image",
+    "Upload Image",
     type=["jpg", "jpeg", "png", "webp"]
 )
 
 if uploaded_file is not None:
-    image = Image.open(uploaded_file).convert("RGB")
 
-    st.image(image, caption="Uploaded Image", use_container_width=True)
+    try:
+        image = Image.open(uploaded_file).convert("RGB")
 
-    if st.button("Analyze Image"):
-        try:
+        st.subheader("Uploaded Image")
+        st.image(image, use_container_width=True)
+
+        col1, col2 = st.columns(2)
+        col1.metric("Width", image.width)
+        col2.metric("Height", image.height)
+
+        if st.button("Analyze Image", type="primary"):
+
             with st.spinner("Analyzing image..."):
-                detector = load_model()
-                predictions = detector(image)
 
-                ai_score = 0
-                human_score = 0
+                processor, model = load_detector()
 
-                for result in predictions:
-                    label = result["label"].lower()
-                    score = result["score"]
+                inputs = processor(
+                    images=image,
+                    return_tensors="pt"
+                )
 
-                    if "ai" in label or "generated" in label:
-                        ai_score += score
+                with torch.inference_mode():
+                    outputs = model(**inputs)
 
-                    elif "human" in label:
-                        human_score += score
+                    # Model's documented temperature scaling
+                    probabilities = torch.softmax(
+                        outputs.logits / 2.0,
+                        dim=-1
+                    )[0]
 
+                # Model labels: 0 = real, 1 = fake
+                real_score = float(probabilities[0])
+                ai_score = float(probabilities[1])
+
+                st.divider()
                 st.subheader("Detection Result")
 
-                st.write(f"AI score: {ai_score * 100:.2f}%")
-                st.write(f"Human score: {human_score * 100:.2f}%")
-
-                if ai_score >= human_score:
-                    st.error("AI-GENERATED IMAGE")
+                if ai_score >= 0.5:
+                    st.error("🤖 LIKELY AI-GENERATED IMAGE")
                 else:
-                    st.success("HUMAN-CREATED IMAGE")
+                    st.success("📷 LIKELY REAL IMAGE")
 
-        except Exception as e:
-            st.error(f"Error: {e}")
+                col1, col2 = st.columns(2)
 
+                col1.metric(
+                    "AI-generated score",
+                    f"{ai_score * 100:.2f}%"
+                )
 
-    
+                col2.metric(
+                    "Real image score",
+                    f"{real_score * 100:.2f}%"
+                )
+
+                st.caption(
+                    "Scores are model predictions, not proof "
+                    "of authenticity. Incorrect predictions are possible."
+                )
+
+    except Exception as error:
+        st.error("Image analysis failed.")
+        st.code(str(error))
+
+st.divider()
+
+st.subheader("About This Project")
+
+st.write("""
+The AI Image Detection System uses a Swin Transformer
+model to classify images as real or AI-generated.
+
+Users can upload images and view the model's prediction
+and confidence scores.
+""")
+
+st.warning(
+    "This is an experimental educational project. "
+    "It may misclassify images, especially images from "
+    "unfamiliar AI generators or heavily edited images."
+)
+
+st.caption("Developed by Ganesh | 2nd Year CSE")
