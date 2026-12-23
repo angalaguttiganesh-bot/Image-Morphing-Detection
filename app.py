@@ -1,181 +1,115 @@
 
 import streamlit as st
-import io
-from PIL import Image, ImageChops, ImageEnhance
-from transformers import pipeline
+import torch
+from PIL import Image
+from transformers import AutoImageProcessor, AutoModelForImageClassification
 
-# Page configuration
 st.set_page_config(
     page_title="AI Image Detection System",
     page_icon="🔍",
     layout="wide"
 )
 
-# Model name
-MODEL_NAME = "Smogy/SMOGY-Ai-images-detector"
+MODEL_ID = "hamzenium/ViT-Deepfake-Classifier"
 
-# Load model only once
 @st.cache_resource
-def load_model():
-    return pipeline(
-        "image-classification",
-        model=MODEL_NAME,
-        device=-1
-    )
+def load_detector():
+    processor = AutoImageProcessor.from_pretrained(MODEL_ID)
+    model = AutoModelForImageClassification.from_pretrained(MODEL_ID)
+    model.eval()
+    return processor, model
 
-# Website title
-st.title("🔍 Image Morphing & AI Detection System")
-
-st.write(
-    "Upload an image to check whether it is "
-    "AI-generated or human-created."
-)
-
+st.title("🔍 AI Image Detection System")
+st.write("Check whether an image is likely real or AI-generated.")
 st.divider()
 
-# Upload image
 uploaded_file = st.file_uploader(
-    "Upload your image",
+    "Upload an image",
     type=["jpg", "jpeg", "png", "webp"]
 )
 
 if uploaded_file is not None:
-
     try:
         image = Image.open(uploaded_file).convert("RGB")
 
         st.subheader("Uploaded Image")
         st.image(image, use_container_width=True)
 
-        # Image information
-        st.subheader("Image Information")
-
-        col1, col2, col3 = st.columns(3)
-
+        col1, col2 = st.columns(2)
         col1.metric("Width", image.width)
         col2.metric("Height", image.height)
-        col3.metric("Format", "RGB")
-
-        st.divider()
-
-        # ELA Analysis
-        st.subheader("Error Level Analysis")
-
-        buffer = io.BytesIO()
-        image.save(buffer, format="JPEG", quality=90)
-        buffer.seek(0)
-
-        compressed = Image.open(buffer).convert("RGB")
-
-        difference = ImageChops.difference(
-            image,
-            compressed
-        )
-
-        ela_image = ImageEnhance.Brightness(
-            difference
-        ).enhance(10)
-
-        st.image(
-            ela_image,
-            caption="ELA Analysis",
-            use_container_width=True
-        )
-
-        st.info(
-            "ELA shows compression differences. "
-            "It cannot independently prove an image is fake."
-        )
-
-        st.divider()
-
-        # AI detection
-        st.subheader("AI Image Detection")
 
         if st.button("Analyze Image", type="primary"):
 
-            with st.spinner("Analyzing image..."):
+            with st.spinner("Loading detector and analyzing image..."):
+                processor, model = load_detector()
 
-                detector = load_model()
-                predictions = detector(image)
+                inputs = processor(
+                    images=image,
+                    return_tensors="pt"
+                )
 
-                ai_score = 0.0
-                human_score = 0.0
+                with torch.inference_mode():
+                    outputs = model(**inputs)
+                    probabilities = torch.softmax(
+                        outputs.logits, dim=-1
+                    )[0]
 
-                for item in predictions:
+                class_id = int(torch.argmax(probabilities).item())
+                confidence = float(probabilities[class_id].item())
 
-                    label = item["label"].lower()
-                    score = float(item["score"])
+                # Read the actual label from the model
+                raw_label = model.config.id2label.get(
+                    class_id,
+                    model.config.id2label.get(str(class_id), "unknown")
+                )
 
-                    if "artificial" in label or "ai" in label:
-                        ai_score = score
-
-                    elif "human" in label:
-                        human_score = score
+                label = str(raw_label).lower()
 
                 st.subheader("Detection Result")
 
-                if ai_score == 0 and human_score == 0:
+                if "real" in label:
+                    st.success("📷 LIKELY REAL IMAGE")
 
-                    st.warning(
-                        "The model returned an unknown label."
-                    )
-
-                elif ai_score >= human_score:
-
-                    st.error("🤖 LIKELY AI-GENERATED IMAGE")
-
-                    st.metric(
-                        "AI-generated score",
-                        f"{ai_score * 100:.2f}%"
-                    )
-
-                    st.metric(
-                        "Human-created score",
-                        f"{human_score * 100:.2f}%"
-                    )
+                elif any(word in label for word in [
+                    "fake", "artificial", "deepfake", "generated"
+                ]):
+                    st.error("🤖 LIKELY AI-GENERATED / MANIPULATED IMAGE")
 
                 else:
+                    st.warning("Unknown model category")
 
-                    st.success("📷 LIKELY HUMAN-CREATED IMAGE")
+                st.write("Model label:", raw_label)
 
-                    st.metric(
-                        "AI-generated score",
-                        f"{ai_score * 100:.2f}%"
-                    )
+                st.metric(
+                    "Model confidence",
+                    f"{confidence * 100:.2f}%"
+                )
 
-                    st.metric(
-                        "Human-created score",
-                        f"{human_score * 100:.2f}%"
-                    )
+                st.progress(confidence)
 
                 st.caption(
-                    "Predictions are experimental and "
-                    "are not guaranteed to be correct."
+                    "Experimental result. A high confidence score "
+                    "does not prove that an image is authentic or fake."
                 )
 
     except Exception as error:
-
-        st.error("Unable to analyze this image.")
-        st.write(str(error))
+        st.error("Could not analyze the image.")
+        st.code(str(error))
 
 st.divider()
 
-# About project
 st.subheader("About This Project")
 
 st.write("""
-This project uses a pretrained Swin Transformer
-model to classify images as AI-generated or
-human-created.
-
-It also provides Error Level Analysis (ELA)
-for additional image inspection.
+This project uses a Vision Transformer (ViT) model
+to analyze images and identify real or manipulated content.
 """)
 
 st.warning(
-    "This detector may produce incorrect results. "
-    "It should not be treated as proof of authenticity."
+    "The model was trained on a particular dataset.
+    It may not recognize every modern AI image generator.
+    Results are not guaranteed."
 )
 
 st.caption("Developed by Ganesh | 2nd Year CSE")
